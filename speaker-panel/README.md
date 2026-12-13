@@ -98,6 +98,17 @@ MA 的长期令牌放在 `/share/speaker-panel/ma-token`（文件内容就是令
 ```
 所以只要 `PANEL_BRIDGE_CONTAINER` 填对，**扫一次码，桥接就能直接开始工作**，不用再在桥接里扫第二次。
 
+
+## 页面上的「语音桥接」
+
+面板会读桥接容器的日志（通过 docker.sock），把状态直接显示在页面上：
+
+- **账号是否已登录**（`token login succeeded` / `no valid login method`）
+- **监听是否在跑**、轮询间隔几秒
+- **最近 5 条语音**（`addMessage q="..."`）
+
+所以打开一个页面就能判断：是没登录、没在听、还是听到了但没找到歌。
+
 ## 页面能做什么
 
 | 区块 | 功能 |
