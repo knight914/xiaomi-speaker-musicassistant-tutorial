@@ -101,26 +101,97 @@ def bridge_restart_with(account):
     if not isinstance(accounts, list):
         accounts = []
     now = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
-    if accounts:
-        a = accounts[0]
-        a["pass_token"] = account["pass_token"]
-        a["user_id"] = account["user_id"]
-        a["login_method"] = "qrcode"
-        a["auth_type"] = a.get("auth_type") or "token"
-        a["updated_at"] = now
-    else:
-        accounts = [{
-            "id": secrets.token_hex(5), "account": account["user_id"],
-            "auth_type": "token", "login_method": "qrcode", "password": "",
-            "pass_token": account["pass_token"], "user_id": account["user_id"],
-            "services": {}, "devices": {}, "last_selected_device_id": "",
+
+    def template():
+        """找一份历史账号当模板：桥接需要 services/devices 这些字段。"""
+        try:
+            files = sorted(FN_STORAGE.parent.glob("storage.json.bak-*"), reverse=True)
+        except Exception:
+            files = []
+        for f in files:
+            try:
+                old = json.loads(f.read_text())
+                arr = json.loads(old.get("accounts") or "[]")
+                if isinstance(arr, list) and arr:
+                    return arr[0]
+            except Exception:
+                continue
+        return None
+
+    if not accounts:
+        tpl = template()
+        accounts = [tpl] if tpl else [{
+            "id": secrets.token_hex(5), "account": account["user_id"], "auth_type": "token",
+            "login_method": "qrcode", "password": "", "pass_token": "",
+            "user_id": "", "services": {}, "devices": {}, "last_selected_device_id": "",
             "created_at": now, "updated_at": now,
         }]
+
+    a = accounts[0]
+    a["pass_token"] = account["pass_token"]
+    a["user_id"] = account["user_id"]
+    a["account"] = a.get("account") or account["user_id"]
+    a["login_method"] = "qrcode"
+    a["auth_type"] = "token"
+    a["updated_at"] = now
+    services = a.get("services")
+    if isinstance(services, str):
+        try:
+            services = json.loads(services)
+        except Exception:
+            services = {}
+    services = services if isinstance(services, dict) else {}
+    services["micoapi"] = {
+        "service_token": account.get("service_token", ""),
+        "ssecurity": account.get("ssecurity", ""),
+        "expires_at": int((time.time() + 30 * 86400) * 1000),
+    }
+    a["services"] = services
     raw["accounts"] = json.dumps(accounts, ensure_ascii=False)
     FN_STORAGE.write_text(json.dumps(raw, ensure_ascii=False, indent=2))
     docker_call("POST", "/containers/%s/start" % BRIDGE_CONTAINER, 30)
     return "restarted"
 
+
+
+
+def bridge_status():
+    """从桥接日志里读出：账号是否登录、监听是否在跑、最近的语音指令。"""
+    if not BRIDGE_CONTAINER:
+        return {"available": False}
+    try:
+        st, raw = docker_call("GET", "/containers/%s/logs?stdout=1&stderr=1&tail=400" % BRIDGE_CONTAINER, 20)
+    except Exception:
+        return {"available": False}
+    text = raw.decode("utf-8", "ignore") if isinstance(raw, (bytes, bytearray)) else str(raw)
+    lines = [l for l in text.replace("\r", "\n").split("\n") if l.strip()]
+
+    logged_in = any("token login succeeded" in l for l in lines[-200:])
+    relogin = any("no valid login method" in l or "passToken rejected" in l for l in lines[-50:])
+    listening = any("Started" in l and "ConversationMonitor" in l for l in lines[-60:])
+    interval = ""
+    for l in reversed(lines):
+        if "interval=" in l:
+            i = l.find("interval=")
+            interval = l[i + 9:].split()[0].rstrip("s")
+            break
+
+    cmds = []
+    for l in reversed(lines):
+        if "addMessage" in l and 'q="' in l:
+            q = l.split('q="', 1)[1].split('"', 1)[0]
+            cmds.append({"q": q, "raw": l.strip()})
+            if len(cmds) >= 5:
+                break
+    routes = []
+    for l in reversed(lines):
+        if "[VoiceDispatcher] routing" in l:
+            routes.append(l.strip())
+            if len(routes) >= 5:
+                break
+    return {"available": True, "logged_in": logged_in, "need_login": relogin,
+            "listening": listening, "interval": interval,
+            "recent": cmds, "routes": routes}
 
 
 def fn_account():
@@ -216,7 +287,9 @@ def qr_worker(qid):
             if BRIDGE_CONTAINER:
                 try:
                     handoff = bridge_restart_with({"pass_token": tok["passToken"],
-                                                   "user_id": tok["userId"]})
+                                                   "user_id": tok["userId"],
+                                                   "service_token": tok.get("serviceToken", ""),
+                                                   "ssecurity": tok.get("ssecurity", "")})
                 except Exception as e:
                     handoff = "error: %s" % str(e)[:60]
             with QR_LOCK:
@@ -347,6 +420,9 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(png)
             return
+
+        if path == "/api/bridge":
+            return self.send_json(200, bridge_status())
 
         if path == "/api/xiaomi":
             acc = fn_account()
