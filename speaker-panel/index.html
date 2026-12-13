@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>音箱</title>
+<style>
+:root{color-scheme:dark;--bg:#0f1318;--card:#161c24;--line:#232b36;--fg:#e9eef5;--mute:#8b95a4;--gold:#f3c34a;--ok:#5cc98f;--bad:#ff8d78}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,"PingFang SC",sans-serif;padding-bottom:24px}
+header{display:flex;align-items:center;gap:10px;padding:16px 16px 10px;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:2}
+h1{font-size:17px;margin:0;font-weight:600;flex:1}
+.dot{width:8px;height:8px;border-radius:50%;background:#3a4250}.dot.on{background:var(--ok)}
+main{max-width:720px;margin:0 auto;padding:12px 14px;display:grid;gap:12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+h2{font-size:13px;color:var(--mute);margin:0 0 10px;font-weight:500}
+.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.row:first-child{border-top:0}
+.row.sel{color:var(--gold)}
+.row .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-size:11px;padding:2px 7px;border-radius:999px;background:#202936;color:var(--mute)}
+.tag.on{background:#1b3a2c;color:var(--ok)}
+button{font:inherit;border:1px solid var(--line);background:#1e2530;color:var(--fg);padding:9px 13px;border-radius:10px;cursor:pointer}
+button.pri{background:var(--gold);color:#2a2000;border-color:transparent;font-weight:600}
+button:disabled{opacity:.45}
+input{font:inherit;width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#10151c;color:var(--fg)}
+.bar{display:flex;gap:8px;flex-wrap:wrap}
+.muted{color:var(--mute);font-size:13px}
+.q{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.q:first-child{border-top:0}
+.q.cur{color:var(--gold)}
+.q .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+<header><h1>音箱</h1><span class="dot" id="dot"></span><span class="muted" id="hint">读取中…</span></header>
+<main>
+  <section>
+    <h2>小爱账号</h2>
+    <div class="muted" id="xm-state">读取中…</div>
+    <div class="bar" style="margin-top:10px"><button class="pri" id="xm-bind">扫码绑定小爱</button></div>
+    <div id="xm-qr" hidden style="margin-top:12px">
+      <img id="xm-img" alt="二维码" style="width:220px;height:220px;background:#fff;border-radius:12px;padding:8px">
+      <p class="muted" id="xm-msg">用米家 App 扫码</p>
+    </div>
+  </section>
+  <section><h2>目标</h2><div id="players" class="muted">读取中…</div></section>
+  <section>
+    <h2>控制</h2>
+    <div class="bar">
+      <button data-act="resume">继续</button>
+      <button data-act="pause">暂停</button>
+      <button data-act="next">下一首</button>
+      <button data-act="stop">停止</button>
+    </div>
+    <p class="muted" id="now">未选择</p>
+  </section>
+  <section>
+    <h2>点歌</h2>
+    <form id="sf" class="bar"><input id="q" placeholder="歌名或歌手"><button class="pri">搜索</button></form>
+    <div id="results"></div>
+  </section>
+  <section><h2>队列</h2><div id="queue" class="muted">—</div></section>
+</main>
+<script>
+let target=null, players=[];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(p,body){
+  const r=await fetch(p,{method:body===undefined?'GET':'POST',credentials:'same-origin',
+    headers:body===undefined?{}:{'Content-Type':'application/json'},
+    body:body===undefined?undefined:JSON.stringify(body)});
+  if(r.status===401){location.reload();throw new Error('unauthorized');}
+  return r.json();
+}
+async function loadPlayers(){
+  const r=await api('/api/players'); players=r.players||[];
+  $('#dot').className='dot'+(players.some(p=>p.available)?' on':'');
+  $('#hint').textContent=players.filter(p=>p.available).length+' 台在线';
+  $('#players').innerHTML=players.map(p=>`<div class="row${p.player_id===target?' sel':''}" data-id="${esc(p.player_id)}">
+    <span class="n">${esc(p.name)}</span>
+    <span class="tag">${p.kind==='group'?'组':'单机'}</span>
+    <span class="tag${p.available?' on':''}">${p.available?'在线':'离线'}</span></div>`).join('')||'<span class="muted">没有播放器</span>';
+  $('#players').querySelectorAll('.row').forEach(el=>el.onclick=async()=>{
+    target=el.dataset.id; await loadPlayers(); await loadQueue(); paint();
+  });
+  if(!target){const first=players.find(p=>p.available); if(first){target=first.player_id; await loadPlayers(); await loadQueue(); paint();}}
+}
+function paint(){
+  const p=players.find(x=>x.player_id===target);
+  $('#now').textContent=p?(p.name+' · '+(p.state||'未知')):'未选择';
+}
+async function loadQueue(){
+  if(!target) return;
+  const q=await api('/api/queue?player_id='+encodeURIComponent(target));
+  const items=q.items||[];
+  $('#queue').innerHTML=items.length?items.map(it=>{
+    const cur=it.item_id&&it.item_id===q.current_item_id?' cur':'';
+    return `<div class="q${cur}"><span class="n">${esc(it.name)}</span><span class="muted">${esc(it.artist||'')}</span></div>`;
+  }).join(''):'<span class="muted">队列是空的</span>';
+}
+async function act(a,extra){
+  if(!target) return alert('先选一台音箱');
+  const r=await api('/api/control',Object.assign({player_id:target,action:a},extra||{}));
+  if(r.outcome!=='success') alert('操作失败：'+(r.error||r.detail||r.outcome));
+  setTimeout(()=>{loadQueue();loadPlayers();paint();},800);
+}
+document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>act(b.dataset.act));
+$('#sf').onsubmit=async e=>{
+  e.preventDefault();
+  const q=$('#q').value.trim(); if(!q) return;
+  $('#results').innerHTML='<span class="muted">搜索中…</span>';
+  const r=await api('/api/search',{query:q});
+  const list=r.results||[];
+  $('#results').innerHTML=list.length?list.map((s,i)=>
+    `<div class="row" data-i="${i}"><span class="n">${esc(s.name)}</span><span class="muted">${esc(s.artist||'')}</span></div>`).join('')
+    :'<span class="muted">没搜到</span>';
+  $('#results').querySelectorAll('.row').forEach(el=>el.onclick=()=>act('play',{uri:list[+el.dataset.i].uri}));
+};
+
+let qrTimer=null;
+async function xmLoad(){
+  try{
+    const a=await api('/api/xiaomi');
+    const linked=a.account&&a.account.linked;
+    $('#xm-state').textContent=linked?'已绑定小爱账号':'未绑定小爱账号';
+  }catch{$('#xm-state').textContent='读取失败';}
+}
+$('#xm-bind').onclick=async()=>{
+  const st=await api('/api/xiaomi/qr',{});
+  if(!st||!st.id){alert('开始扫码失败：'+((st&&st.error)||'未知'));return;}
+  $('#xm-qr').hidden=false;
+  $('#xm-img').src='/api/xiaomi/qr.png?id='+encodeURIComponent(st.id)+'&v='+Date.now();
+  $('#xm-msg').textContent='用米家 App 扫码';
+  if(qrTimer) clearInterval(qrTimer);
+  qrTimer=setInterval(async()=>{
+    try{
+      const s2=await api('/api/xiaomi/qr');
+      if(s2.state==='linked'){clearInterval(qrTimer);qrTimer=null;$('#xm-qr').hidden=true;$('#xm-msg').textContent='已绑定';xmLoad();}
+      else if(s2.state==='expired'){clearInterval(qrTimer);qrTimer=null;$('#xm-msg').textContent='二维码过期，再点一次';}
+      else if(s2.state==='confirming'){$('#xm-msg').textContent='已扫码，手机上确认一下';}
+      else if(s2.state==='failed'){clearInterval(qrTimer);qrTimer=null;$('#xm-msg').textContent='登录失败：'+(s2.error||'');}
+    }catch{}
+  },2000);
+};
+xmLoad();
+
+loadPlayers(); setInterval(()=>{if(target){loadQueue();paint();}},6000);
+</script>
+</html>
