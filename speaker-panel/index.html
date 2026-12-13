@@ -41,6 +41,11 @@ input{font:inherit;width:100%;padding:11px 12px;border-radius:10px;border:1px so
       <p class="muted" id="xm-msg">用米家 App 扫码</p>
     </div>
   </section>
+  <section>
+    <h2>语音桥接</h2>
+    <div id="br-state" class="muted">读取中…</div>
+    <div id="br-last" style="margin-top:8px"></div>
+  </section>
   <section><h2>目标</h2><div id="players" class="muted">读取中…</div></section>
   <section>
     <h2>控制</h2>
@@ -115,6 +120,20 @@ $('#sf').onsubmit=async e=>{
   $('#results').querySelectorAll('.row').forEach(el=>el.onclick=()=>act('play',{uri:list[+el.dataset.i].uri}));
 };
 
+async function brLoad(){
+  try{
+    const b=await api('/api/bridge');
+    if(!b.available){$('#br-state').textContent='桥接容器未连接';return;}
+    const bits=[];
+    bits.push(b.logged_in?'账号已登录':'账号未登录');
+    bits.push(b.listening?('监听中 '+ (b.interval?b.interval+' 秒':'') ):'监听未启动');
+    $('#br-state').textContent=bits.join(' · ');
+    $('#br-state').style.color = (b.logged_in&&b.listening)?'#5cc98f':'#ff8d78';
+    const rows=(b.recent||[]).slice(0,5).map(x=>`<div class="q"><span class="n">${esc(x.q)}</span></div>`).join('');
+    $('#br-last').innerHTML=rows||'<span class="muted">最近没有语音记录</span>';
+  }catch{$('#br-state').textContent='读取失败';}
+}
+
 let qrTimer=null;
 async function xmLoad(){
   try{
@@ -133,7 +152,7 @@ $('#xm-bind').onclick=async()=>{
   qrTimer=setInterval(async()=>{
     try{
       const s2=await api('/api/xiaomi/qr');
-      if(s2.state==='linked'){clearInterval(qrTimer);qrTimer=null;$('#xm-qr').hidden=true;$('#xm-msg').textContent='已绑定';xmLoad();}
+      if(s2.state==='linked'){clearInterval(qrTimer);qrTimer=null;$('#xm-qr').hidden=true;$('#xm-msg').textContent='已绑定';xmLoad(); brLoad(); setInterval(brLoad, 5000);}
       else if(s2.state==='expired'){clearInterval(qrTimer);qrTimer=null;$('#xm-msg').textContent='二维码过期，再点一次';}
       else if(s2.state==='confirming'){$('#xm-msg').textContent='已扫码，手机上确认一下';}
       else if(s2.state==='failed'){clearInterval(qrTimer);qrTimer=null;$('#xm-msg').textContent='登录失败：'+(s2.error||'');}
