@@ -15,12 +15,19 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from urllib.request import HTTPRedirectHandler
 
 ACCOUNT = "https://account.xiaomi.com"
 QR_SID = "mijia"
 TOKEN_SID = "micoapi"
 SDK = "3.8.6"
 UA = "Android-9-3.8.6"
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
 
 
 def _device_id():
@@ -103,26 +110,45 @@ def exchange_token(session, scan):
         "deviceId=" + session["device_id"], "sdkVersion=" + SDK,
     ] if x)
 
-    _, body, _ = _get("%s/pass/serviceLogin?sid=%s&_json=true" % (ACCOUNT, TOKEN_SID), cookie, 20)
+    try:
+        status, body, headers = _get("%s/pass/serviceLogin?sid=%s&_json=true" % (ACCOUNT, TOKEN_SID), cookie, 20)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError("换票请求被拒 HTTP %s（第 1 步 serviceLogin sid=%s）" % (e.code, TOKEN_SID))
     m = _json(body.decode("utf-8", "ignore"))
     if int(m.get("code") or 0) != 0:
-        raise RuntimeError("serviceLogin(%s) code %s" % (TOKEN_SID, m.get("code")))
+        raise RuntimeError("serviceLogin(%s) code %s %s" % (TOKEN_SID, m.get("code"), m.get("desc") or ""))
 
     location, ssecurity, nonce = m.get("location"), m.get("ssecurity"), m.get("nonce")
     if not (location and ssecurity and nonce):
         raise RuntimeError("缺少 location/ssecurity/nonce")
 
+    # 照 TrackFerry：参数是 _userIdNeedEncrypt=true&clientSign=<base64(sha1(nonce&ssecurity))>
     sign = base64.b64encode(hashlib.sha1(("nonce=%s&%s" % (nonce, ssecurity)).encode()).digest()).decode()
     sep = "&" if "?" in location else "?"
-    url = "%s%s_userId=%s&_sign=%s" % (location, sep, scan["userId"], urllib.parse.quote(sign))
-    req = urllib.request.Request(url, headers={"Cookie": cookie, "User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=20) as res:
-        raw = res.headers.get_all("Set-Cookie") or []
+    next_url = "%s%s_userIdNeedEncrypt=true&clientSign=%s" % (location, sep, urllib.parse.quote(sign))
+
     token = ""
-    for line in raw:
-        if "serviceToken=" in line:
-            token = line.split("serviceToken=")[1].split(";")[0]
-            break
+    hop = 0
+    while hop < 10 and next_url and not token:
+        hop += 1
+        req = urllib.request.Request(next_url, headers={"Cookie": cookie, "User-Agent": UA})
+        opener = urllib.request.build_opener(NoRedirect)
+        try:
+            with opener.open(req, timeout=20) as res:
+                for line in (res.headers.get_all("Set-Cookie") or []):
+                    if "serviceToken=" in line:
+                        token = line.split("serviceToken=")[1].split(";")[0]
+                nxt = res.headers.get("Location") or ""
+        except urllib.error.HTTPError as e:
+            # 3xx 被 NoRedirect 拦下时也在这里
+            for line in (e.headers.get_all("Set-Cookie") or []):
+                if "serviceToken=" in line:
+                    token = line.split("serviceToken=")[1].split(";")[0]
+            nxt = e.headers.get("Location") or ""
+            if e.code not in (301, 302, 303, 307, 308) and not token:
+                raise RuntimeError("取 serviceToken 被拒 HTTP %s（第 2 步跳转）" % e.code)
+        next_url = nxt
     if not token:
-        raise RuntimeError("没拿到 serviceToken")
-    return {"serviceToken": token, "userId": scan["userId"], "passToken": scan["passToken"]}
+        raise RuntimeError("跳转链里没有 serviceToken")
+
+    return {"serviceToken": token, "ssecurity": ssecurity, "userId": scan["userId"], "passToken": scan["passToken"]}
