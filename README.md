@@ -75,6 +75,36 @@
 
 搜索和播放由 MA 及其已配置音源决定。首次验证建议从明确歌名开始。
 
+## 额外：独立端口的音箱控制面板
+
+桥接负责「听 + 放」，但想临时换台音箱、点一首歌、看看队列，还得开 MA 页面。
+`sppython` 这套面板（源码见 [`speaker-panel/`](speaker-panel)，说明见 [控制面板文档](docs/SPEAKER_PANEL.md)）补的正是这一块，
+**并且把最容易失败的米家扫码也收进来了**：
+
+```text
+说一句 → miot-service（不动）→ MA → 音箱
+打开 http://<NAS>:18790 → 面板：选音箱 / 点歌 / 扫码绑定
+```
+
+- 页面：播放器/分组、点歌搜索、暂停/继续/下一首/停止、队列与进度
+- 米家扫码：服务端代取二维码 PNG、服务端后台长轮询、扫完自动把账号写进桥接并重启它
+- 只用 Python 标准库，通过 MA 的 HTTP 接口工作，不需要额外组件
+- 访问需要密码（`PANEL_PASSWORD`），会话 12 小时
+
+```bash
+docker run -d --name speaker-panel --network host \
+  -v /share/speaker-panel:/s \
+  -v /share/fnmusic-ma-isolated-20261129/data:/fn-data \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -e PANEL_PASSWORD='换成你自己的密码' -e PANEL_STATIC=/s \
+  -e PANEL_MA_URL=http://127.0.0.1:8095 -e PANEL_MA_TOKEN_FILE=/s/ma-token \
+  -e PANEL_BRIDGE_CONTAINER=fnmusic-ma-isolated-20261129 \
+  -w /s python:3.12-slim python3 /s/server.py --port 18790
+```
+
+已知限制：OH2P 型号的「试听版」播报压不住（固件行为）；MA 播放器音量偏低会出现
+“进度在走但没声音”，面板点歌会自动抬到 45；淡入淡出是每台播放器各自设置。
+
 ## 限制与安全边界
 
 - 本项目只保证当前实现的单设备路径，不保证不同小爱型号、MiAir 机型、MA 版本、播放器、插件或音源都兼容；先按各自官方/原项目文档验证。
