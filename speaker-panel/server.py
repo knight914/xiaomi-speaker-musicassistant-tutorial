@@ -24,11 +24,14 @@ TOKEN_FILE = os.environ.get("PANEL_MA_TOKEN_FILE", "/ma-token")
 PASSWORD = os.environ.get("PANEL_PASSWORD", "")
 STATIC = pathlib.Path(os.environ.get("PANEL_STATIC", "/s"))
 FN_STORAGE = pathlib.Path(os.environ.get("PANEL_FN_STORAGE", "/fn-data/storage.json"))
-BRIDGE_CONTAINER = os.environ.get("PANEL_BRIDGE_CONTAINER", "")
+HOME_URL = os.environ.get("PANEL_HOME_URL", "").strip()
+HOME_TOKEN = os.environ.get("PANEL_HOME_TOKEN", "").strip()
+BRIDGE_CONTAINERS = [x.strip() for x in (os.environ.get("PANEL_BRIDGE_CONTAINER", "") or "").split(",") if x.strip()]
 DEFAULT_VOLUME = int(os.environ.get("PANEL_VOLUME", "45"))
 
 SESSIONS = {}
 QR = {}
+LYRICS = {}
 LOCK = threading.Lock()
 QR_LOCK = threading.Lock()
 _seq = 0
@@ -155,12 +158,38 @@ def bridge_restart_with(account):
 
 
 
+
+def back_home():
+    """停止播放后让音箱回到桌面（红米那台的小接口）。"""
+    if not HOME_URL:
+        return False
+    try:
+        req = urllib.request.Request(HOME_URL, method="POST")
+        if HOME_TOKEN:
+            req.add_header("X-Home-Token", HOME_TOKEN)
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
 def bridge_status():
     """从桥接日志里读出：账号是否登录、监听是否在跑、最近的语音指令。"""
-    if not BRIDGE_CONTAINER:
+    if not BRIDGE_CONTAINERS:
         return {"available": False}
+    parts = []
+    for name in BRIDGE_CONTAINERS:
+        parts.append(_bridge_one(name))
+    return {"available": any(p.get("available") for p in parts), "bridges": parts,
+            "logged_in": any(p.get("logged_in") for p in parts),
+            "listening": all(p.get("listening") for p in parts),
+            "interval": next((p.get("interval") for p in parts if p.get("interval")), ""),
+            "recent": [x for p in parts for x in (p.get("recent") or [])][:5]}
+
+
+def _bridge_one(name):
     try:
-        st, raw = docker_call("GET", "/containers/%s/logs?stdout=1&stderr=1&tail=400" % BRIDGE_CONTAINER, 20)
+        st, raw = docker_call("GET", "/containers/%s/logs?stdout=1&stderr=1&tail=400" % name, 20)
     except Exception:
         return {"available": False}
     text = raw.decode("utf-8", "ignore") if isinstance(raw, (bytes, bytearray)) else str(raw)
@@ -189,7 +218,7 @@ def bridge_status():
             routes.append(l.strip())
             if len(routes) >= 5:
                 break
-    return {"available": True, "logged_in": logged_in, "need_login": relogin,
+    return {"available": True, "name": name, "logged_in": logged_in, "need_login": relogin,
             "listening": listening, "interval": interval,
             "recent": cmds, "routes": routes}
 
@@ -434,6 +463,31 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/players":
                 return self.send_json(200, {"players": players()})
+            if path == "/api/lyrics":
+                pid = (parse_qs(urlsplit(self.path).query).get("player_id") or [""])[0]
+                if not pid:
+                    return self.send_json(400, {"error": "player_required"})
+                q = rpc("player_queues/get_active_queue", {"player_id": pid}) or {}
+                cur = q.get("current_item") or {}
+                mi = cur.get("media_item") or {}
+                if not mi:
+                    return self.send_json(200, {"track": None, "lrc": None})
+                key = "%s|%s" % (mi.get("item_id"), mi.get("provider"))
+                with LOCK:
+                    hit = LYRICS.get(key)
+                if hit is None:
+                    try:
+                        res = rpc("metadata/get_track_lyrics", {"track": mi}) or []
+                        if isinstance(res, dict):
+                            res = [res.get("lyrics"), res.get("lrc_lyrics")]
+                        hit = {"plain": res[0] if len(res) > 0 else None,
+                               "lrc": res[1] if len(res) > 1 else None}
+                    except RuntimeError:
+                        hit = {"plain": None, "lrc": None}
+                    with LOCK:
+                        LYRICS[key] = hit
+                out = {"track": cur.get("name"), "lrc": hit.get("lrc"), "plain": hit.get("plain")}
+                return self.send_json(200, out)
             if path == "/api/queue":
                 pid = (parse_qs(urlsplit(self.path).query).get("player_id") or [""])[0]
                 if not pid:
@@ -455,23 +509,91 @@ class Handler(BaseHTTPRequestHandler):
                 action = str(b.get("action") or "")
                 if not pid:
                     return self.send_json(400, {"error": "player_required"})
-                q = rpc("player_queues/get_active_queue", {"player_id": pid}) or {}
-                qid = q.get("queue_id")
+                try:
+                    q = rpc("player_queues/get_active_queue", {"player_id": pid}) or {}
+                    qid = q.get("queue_id")
+                except RuntimeError:
+                    qid = None
+                if not qid:
+                    qid = pid      # MA 里队列 id 通常就是播放器 id，第一次播放时用它建队列
                 if not qid:
                     return self.send_json(200, {"outcome": "failed", "detail": "no_queue"})
                 if action == "play":
                     uri = str(b.get("uri") or "")
-                    if not uri:
-                        return self.send_json(400, {"error": "uri_required"})
-                    # 先把音量抬到能听见，再换队列
+                    query = str(b.get("query") or "").strip()
+                    if not uri and not query:
+                        return self.send_json(400, {"error": "uri_or_query_required"})
+
+                    # 候选：先试点的那首，再按顺序试同一搜索的其他来源
+                    tries = []
+                    if uri:
+                        tries.append(uri)
+                    if query:
+                        try:
+                            res = rpc("music/search", {"search_query": query, "media_types": ["track"],
+                                                       "library_only": False, "limit": 8}) or {}
+                            tracks = res.get("tracks") if isinstance(res, dict) else res
+                            for t in (tracks or []):
+                                u = t.get("uri")
+                                if u and u not in tries:
+                                    tries.append(u)
+                        except RuntimeError:
+                            pass
+
                     try:
                         rpc("players/cmd/volume_set", {"player_id": pid, "volume_level": DEFAULT_VOLUME})
                     except Exception:
                         pass
-                    rpc("player_queues/play_media", {"queue_id": qid, "media": [uri], "option": "replace"})
-                    return self.send_json(200, {"outcome": "success"})
+
+                    import time as _t
+                    last = ""
+                    for u in tries[:6]:
+                        ok = False
+                        try:
+                            rpc("player_queues/play_media", {"queue_id": qid, "media": [u], "option": "replace"})
+                            ok = True
+                        except RuntimeError as e:
+                            last = str(e)
+                            continue
+                        if not ok:
+                            continue
+                        # 起播确认：AirPlay 会话偶尔没建立，状态却是 playing；
+                        # 这里等几秒，没真正在放就重推一次（最多 2 次）
+                        playing = False
+                        for _ in range(8):
+                            _t.sleep(0.6)
+                            try:
+                                q2 = rpc("player_queues/get_active_queue", {"player_id": pid}) or {}
+                                if str(q2.get("state")) in ("playing", "Playing", "PLAYING"):
+                                    playing = True
+                                    break
+                            except RuntimeError:
+                                pass
+                        if playing:
+                            # 状态是 playing，还要确认 AirPlay 会话真的建立了；
+                            # 没有会话就是"进度条在走但没声"，重推一次让它重连
+                            linked = False
+                            try:
+                                pl = rpc("players/get", {"player_id": pid}) or {}
+                                linked = bool(pl.get("active_output_protocol")) or pl.get("type") == "protocol"
+                            except RuntimeError:
+                                linked = True
+                            if linked:
+                                return self.send_json(200, {"outcome": "success", "uri": u})
+                            print("playing without a session, re-push: %s" % u, flush=True)
+                            try:
+                                rpc("player_queues/play_media", {"queue_id": qid, "media": [u], "option": "replace"})
+                            except RuntimeError:
+                                pass
+                            _t.sleep(4)
+                            return self.send_json(200, {"outcome": "success", "uri": u, "note": "reconnected"})
+                        print("not playing yet, retry: %s" % u, flush=True)
+                    return self.send_json(200, {"outcome": "failed", "detail": last or "no_source"})
                 if action in ("pause", "resume", "next", "previous", "stop"):
                     rpc("player_queues/" + action, {"queue_id": qid})
+                    if action == "stop":
+                        ok = back_home()
+                        return self.send_json(200, {"outcome": "success", "home": ok})
                     return self.send_json(200, {"outcome": "success"})
                 if action == "volume":
                     lvl = max(0, min(100, int(b.get("volume") or DEFAULT_VOLUME)))

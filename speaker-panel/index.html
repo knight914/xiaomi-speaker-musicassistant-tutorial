@@ -1,166 +1,1323 @@
 <!doctype html>
 <html lang="zh-CN">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0c">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'">
 <title>音箱</title>
 <style>
-:root{color-scheme:dark;--bg:#0f1318;--card:#161c24;--line:#232b36;--fg:#e9eef5;--mute:#8b95a4;--gold:#f3c34a;--ok:#5cc98f;--bad:#ff8d78}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,"PingFang SC",sans-serif;padding-bottom:24px}
-header{display:flex;align-items:center;gap:10px;padding:16px 16px 10px;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:2}
-h1{font-size:17px;margin:0;font-weight:600;flex:1}
-.dot{width:8px;height:8px;border-radius:50%;background:#3a4250}.dot.on{background:var(--ok)}
-main{max-width:720px;margin:0 auto;padding:12px 14px;display:grid;gap:12px}
-section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
-h2{font-size:13px;color:var(--mute);margin:0 0 10px;font-weight:500}
-.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
-.row:first-child{border-top:0}
-.row.sel{color:var(--gold)}
-.row .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tag{font-size:11px;padding:2px 7px;border-radius:999px;background:#202936;color:var(--mute)}
-.tag.on{background:#1b3a2c;color:var(--ok)}
-button{font:inherit;border:1px solid var(--line);background:#1e2530;color:var(--fg);padding:9px 13px;border-radius:10px;cursor:pointer}
-button.pri{background:var(--gold);color:#2a2000;border-color:transparent;font-weight:600}
-button:disabled{opacity:.45}
-input{font:inherit;width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#10151c;color:var(--fg)}
-.bar{display:flex;gap:8px;flex-wrap:wrap}
-.muted{color:var(--mute);font-size:13px}
-.q{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
-.q:first-child{border-top:0}
-.q.cur{color:var(--gold)}
-.q .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:root{
+  color-scheme:dark;
+  --bg:#0a0a0c;
+  --card:#17171a;
+  --raised:#1f1f24;
+  --fill:#25252b;
+  --line:rgba(255,255,255,.09);
+  --line-strong:rgba(255,255,255,.16);
+  --fg:#f2f2f7;
+  --fg2:#a6a6ae;
+  --fg3:#90909a;
+  --accent:#4da3ff;
+  --accent-bg:rgba(77,163,255,.14);
+  --accent-line:rgba(77,163,255,.32);
+  --accent-fill:#0a63d8;
+  --ok:#4cd48a;
+  --warn:#f5c451;
+  --danger:#ff7a70;
+  --radius:14px;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{
+  margin:0;min-height:100vh;background:var(--bg);color:var(--fg);
+  font:15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro SC","PingFang SC","Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;overscroll-behavior-y:none;
+}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+svg{display:block}
+[hidden]{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* 顶部栏 */
+.topbar{
+  position:sticky;top:0;z-index:20;
+  background:rgba(10,10,12,.93);
+  -webkit-backdrop-filter:saturate(180%) blur(18px);
+  backdrop-filter:saturate(180%) blur(18px);
+  border-bottom:1px solid transparent;
+  transition:border-color .2s ease;
+}
+.topbar.scrolled{border-bottom-color:var(--line)}
+.topbar-inner{
+  max-width:520px;margin:0 auto;min-height:52px;
+  display:flex;align-items:center;gap:10px;
+  padding:calc(env(safe-area-inset-top,0px) + 8px) 14px 8px 16px;
+}
+.page-title{margin:0;flex:1;min-width:0;font-size:22px;font-weight:700;letter-spacing:-.015em}
+.online{
+  display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;
+  border-radius:999px;background:var(--fill);color:var(--fg2);
+  font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.dot{width:6px;height:6px;border-radius:50%;background:#6b6b73;flex:none}
+.dot.on{background:var(--ok);box-shadow:0 0 0 3px rgba(76,212,138,.13)}
+.icon-btn{
+  width:44px;height:44px;flex:none;padding:0;border:0;border-radius:50%;
+  background:var(--fill);color:var(--fg);display:grid;place-items:center;
+  transition:background .15s ease;
+}
+.icon-btn:active{background:var(--raised)}
+.icon-btn.spin svg{animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* 分组与卡片 */
+main{
+  max-width:520px;margin:0 auto;display:grid;gap:22px;
+  padding:16px 16px calc(28px + env(safe-area-inset-bottom,0px));
+}
+.group{display:grid;gap:8px;min-width:0}
+.group-head{display:flex;align-items:baseline;gap:8px;padding:0 4px}
+.group-head h2{margin:0;font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--fg2)}
+.group-note{margin-left:auto;font-size:12px;color:var(--fg3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  overflow:hidden;min-width:0;
+}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 16px 7px}
+.card-head h3{margin:0;font-size:12.5px;font-weight:600;letter-spacing:.02em;color:var(--fg3)}
+.count{font-size:12px;color:var(--fg3);font-variant-numeric:tabular-nums}
+.list{list-style:none;margin:0;padding:0}
+
+/* 行 */
+.row{position:relative;display:flex;align-items:center;gap:12px;min-height:48px;padding:10px 16px}
+.row+.row::before,.bridge-row+.bridge-row::before,.track+.track::before,.voice+.voice::before{
+  content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--line);
+}
+.row-title{display:block;font-size:15.5px;color:var(--fg);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-sub{display:block;margin-top:2px;font-size:13px;line-height:1.4;color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.value{
+  margin-left:auto;max-width:62%;font-size:15px;color:var(--fg2);text-align:right;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+.value.num{font-size:14px;letter-spacing:.01em}
+.status{display:inline-flex;align-items:center;gap:7px}
+.row-note{margin:0;padding:0 16px 12px;font-size:12.5px;line-height:1.5;color:var(--fg2)}
+.row-note:empty{display:none}
+.card-actions{padding:12px 16px 16px}
+.card-actions .btn{width:100%}
+
+/* 按钮 */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-height:44px;padding:0 16px;border-radius:12px;border:1px solid transparent;
+  font-size:15px;font-weight:600;letter-spacing:.01em;
+  transition:background .15s ease,border-color .15s ease,opacity .15s ease;
+}
+.btn:active{opacity:.85}
+.btn:disabled{opacity:.45;cursor:default}
+.btn-tint{background:var(--accent-bg);border-color:var(--accent-line);color:var(--accent)}
+.btn-fill{background:var(--accent-fill);color:#fff}
+.btn-ghost{background:transparent;border-color:var(--line-strong);color:var(--fg)}
+.btn-ghost:active{background:var(--fill)}
+.retry{min-height:44px;padding:0 4px;border:0;background:none;color:var(--accent);font-size:13.5px}
+.text-btn{min-height:44px;padding:0 4px;border:0;background:none;color:var(--accent);font-size:14px}
+
+/* 标签 */
+.tag{
+  flex:none;display:inline-flex;align-items:center;height:22px;padding:0 8px;
+  border-radius:6px;background:var(--fill);color:var(--fg2);
+  font-size:11.5px;font-weight:500;white-space:nowrap;letter-spacing:.01em;
+}
+.tag-ok{background:rgba(76,212,138,.13);color:var(--ok)}
+.tag-warn{background:rgba(245,196,81,.13);color:var(--warn)}
+.tag-danger{background:rgba(255,122,112,.13);color:var(--danger)}
+.tag-accent{background:var(--accent-bg);color:#a8d4ff}
+
+/* 小爱账号 / 二维码 */
+.qr{border-top:1px solid var(--line);padding:16px;display:grid;justify-items:center;gap:11px}
+.qr-head{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-8px 0 0}
+.qr-title{font-size:13px;font-weight:600;color:var(--fg2)}
+.qr-frame{
+  width:min(216px,62vw);aspect-ratio:1/1;padding:10px;background:#fff;border-radius:14px;
+  transition:opacity .2s ease;
+}
+.qr-frame img{width:100%;height:100%;display:block;object-fit:contain;border-radius:5px}
+.qr-frame.is-dim{opacity:.28}
+.qr-status{
+  display:flex;align-items:center;justify-content:center;gap:8px;margin:2px 0 0;
+  font-size:14px;font-weight:600;line-height:1.4;text-align:center;
+}
+.qr-status.is-ok{color:var(--ok)}
+.qr-status.is-warn{color:var(--warn)}
+.qr-status.is-error{color:var(--danger)}
+.qr-hint{margin:0;font-size:12.5px;line-height:1.5;color:var(--fg2);text-align:center}
+.spinner{
+  width:14px;height:14px;flex:none;border-radius:50%;
+  border:2px solid rgba(77,163,255,.25);border-top-color:var(--accent);
+  animation:spin .8s linear infinite;
+}
+.qr-done{display:grid;justify-items:center;gap:6px;padding:4px 0 2px}
+.qr-check{width:52px;height:52px;margin-bottom:2px;border-radius:50%;display:grid;place-items:center;background:rgba(76,212,138,.14);color:var(--ok)}
+#qr-again{margin-top:2px}
+
+/* 语音桥接 */
+.bridge-row{position:relative;display:flex;align-items:flex-start;gap:12px;padding:12px 16px;min-height:56px}
+.bridge-main{flex:1;min-width:0}
+.bridge-main .row-title{font-size:14.5px}
+.bridge-main .row-sub{font-size:12.5px}
+.tags{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:56%}
+.voice{position:relative;display:flex;gap:10px;padding:11px 16px;font-size:14px;line-height:1.5;color:var(--fg)}
+.voice-bar{width:2px;flex:none;margin:2px 0;border-radius:2px;background:var(--accent-line)}
+.voice-text{min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+
+/* 目标 */
+.player{
+  position:relative;display:flex;align-items:center;gap:11px;width:100%;
+  min-height:58px;padding:10px 16px;border:0;background:none;
+  color:inherit;text-align:left;-webkit-tap-highlight-color:transparent;
+}
+.player+.player::before{
+  content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--line);
+}
+.player:active{background:var(--raised)}
+.player[aria-checked="true"]{background:var(--accent-bg)}
+.player-main{flex:1;min-width:0}
+.player .row-title{font-size:15.5px}
+.player .row-sub{font-size:12.5px}
+.player .tag{background:rgba(255,255,255,.07);color:var(--fg2)}
+.player .check{width:20px;height:20px;flex:none;color:var(--accent);opacity:0}
+.player[aria-checked="true"] .check{opacity:1}
+.player[aria-checked="true"] .row-title{color:var(--accent)}
+.player[aria-checked="true"] .tag{background:rgba(77,163,255,.18);color:#a8d4ff}
+
+/* 控制 */
+.now{padding:16px 16px 15px}
+.eyebrow{margin:0 0 6px;font-size:12px;line-height:1.4;color:var(--fg3);letter-spacing:.02em}
+.now-title{
+  margin:0;font-size:17px;font-weight:600;line-height:1.35;color:var(--fg);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;
+}
+.now-sub{margin:6px 0 0;font-size:13px;line-height:1.45;color:var(--fg2);overflow-wrap:anywhere}
+.controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0 16px 16px}
+.ctrl{
+  height:56px;min-width:0;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  border:1px solid var(--line);border-radius:12px;background:var(--fill);
+  color:var(--fg);font-size:11.5px;font-weight:500;letter-spacing:.01em;
+  transition:background .15s ease,border-color .15s ease,opacity .15s ease;
+}
+.ctrl svg{width:20px;height:20px}
+.ctrl:active{background:var(--raised)}
+.ctrl:disabled{opacity:.4;cursor:default}
+.ctrl-accent{background:var(--accent-bg);border-color:var(--accent-line);color:var(--accent)}
+.control-hint{margin:0;padding:0 16px 14px;font-size:12.5px;line-height:1.45;color:var(--fg2)}
+.control-hint:empty{display:none}
+.control-hint.is-error{color:var(--danger)}
+
+/* 点歌 */
+.search{display:flex;align-items:center;gap:8px}
+.search-box{position:relative;flex:1;min-width:0}
+.search-box svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:17px;height:17px;color:var(--fg3);pointer-events:none}
+.search input{
+  width:100%;height:44px;padding:0 12px 0 37px;border-radius:12px;
+  border:1px solid var(--line);background:var(--card);color:var(--fg);
+  font-size:16px;line-height:1.2;-webkit-appearance:none;appearance:none;
+}
+.search input::placeholder{color:var(--fg3)}
+.search input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(77,163,255,.16)}
+.search .btn{flex:none;min-width:72px}
+#results-card{margin-top:2px}
+
+/* 曲目列表 */
+.track{
+  position:relative;display:flex;align-items:center;gap:12px;width:100%;
+  min-height:54px;padding:9px 16px;border:0;background:none;
+  color:inherit;text-align:left;font:inherit;-webkit-tap-highlight-color:transparent;
+}
+.track-btn:active{background:var(--raised)}
+.track-btn.is-pending{background:var(--accent-bg)}
+.track-btn:disabled{cursor:default}
+#results li+li .track::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--line)}
+.track-idx{width:20px;flex:none;font-size:12.5px;color:var(--fg3);text-align:right;font-variant-numeric:tabular-nums}
+.track-main{flex:1;min-width:0}
+.track-name{display:block;font-size:15px;line-height:1.35;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track-sub{display:block;margin-top:2px;font-size:12.5px;line-height:1.4;color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track-play{
+  width:28px;height:28px;flex:none;display:grid;place-items:center;
+  border-radius:50%;background:var(--accent-bg);color:var(--accent);
+}
+.track-play svg{width:13px;height:13px;margin-left:1px}
+.track.is-current{background:var(--accent-bg)}
+.track.is-current .track-name{color:var(--accent)}
+.track.is-current .track-idx{color:var(--accent)}
+
+/* 空态与提示 */
+.empty{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;font-size:13.5px;line-height:1.45;color:var(--fg2)}
+.empty .retry{flex:none}
+.toast{
+  position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);z-index:50;
+  max-width:min(420px,calc(100vw - 32px));padding:12px 16px;border-radius:12px;
+  background:#2c2c31;border:1px solid rgba(255,255,255,.1);color:var(--fg);
+  font-size:14px;line-height:1.45;text-align:center;
+  box-shadow:0 10px 34px rgba(0,0,0,.55);
+  opacity:0;transform:translate(-50%,10px);pointer-events:none;
+  transition:opacity .18s ease,transform .18s ease;
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.error{background:#3a1f1e;border-color:rgba(255,122,112,.35);color:#ffb3ac}
+@media (hover:hover){
+  .row-btn:hover,.player:hover,.track-btn:hover{background:rgba(255,255,255,.03)}
+  .player[aria-checked="true"]:hover{background:var(--accent-bg)}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  .spinner{border-top-color:var(--fg2)}
+  .icon-btn.spin svg{animation:none}
+}
+.vol{display:flex;align-items:center;gap:10px;margin:14px 2px 4px;color:#a6a6ae}
+.vol svg{width:18px;height:18px;flex:none}
+.vol input{flex:1;accent-color:#4da3ff;height:32px}
+.vol-num{min-width:28px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums;color:#a6a6ae}
+.lyrics{max-height:220px;overflow-y:auto;padding:14px 16px;display:grid;gap:8px;scroll-behavior:smooth}
+.lyrics .line{font-size:15px;color:#a6a6ae;line-height:1.45;transition:color .2s}
+.lyrics .line.on{color:#f2f2f7;font-weight:600}
 </style>
-<header><h1>音箱</h1><span class="dot" id="dot"></span><span class="muted" id="hint">读取中…</span></header>
-<main>
-  <section>
-    <h2>小爱账号</h2>
-    <div class="muted" id="xm-state">读取中…</div>
-    <div class="bar" style="margin-top:10px"><button class="pri" id="xm-bind">扫码绑定小爱</button></div>
-    <div id="xm-qr" hidden style="margin-top:12px">
-      <img id="xm-img" alt="二维码" style="width:220px;height:220px;background:#fff;border-radius:12px;padding:8px">
-      <p class="muted" id="xm-msg">用米家 App 扫码</p>
+</head>
+<body>
+<header class="topbar" id="topbar">
+  <div class="topbar-inner">
+    <h1 class="page-title">音箱</h1>
+    <div class="online" id="online" title="" aria-live="polite">
+      <span class="dot" id="online-dot" aria-hidden="true"></span>
+      <span id="online-text">读取中</span>
+    </div>
+    <button class="icon-btn" id="refresh" type="button" aria-label="刷新全部数据">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5A8 8 0 1 0 18.4 17"/><path d="M20 5.5v6h-6"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main">
+  <section class="group" aria-labelledby="t-account">
+    <div class="group-head">
+      <h2 id="t-account">小爱账号</h2>
+      <span class="group-note" id="account-note"></span>
+    </div>
+    <div class="card">
+      <div class="row">
+        <span class="row-title">绑定状态</span>
+        <span class="value status" id="account-status">
+          <span class="dot" id="account-dot" aria-hidden="true"></span>
+          <span id="account-text">读取中…</span>
+        </span>
+      </div>
+      <div class="row" id="account-id-row" hidden>
+        <span class="row-title">小米 ID</span>
+        <span class="value num" id="account-id">—</span>
+      </div>
+      <div class="row" id="account-dev-row" hidden>
+        <span class="row-title">设备</span>
+        <span class="value" id="account-devices">—</span>
+      </div>
+      <p class="row-note" id="account-hint">绑定后语音桥接会自动登录，不用再扫第二次。</p>
+      <div class="card-actions">
+        <button class="btn btn-tint" id="bind" type="button">扫码绑定小爱</button>
+      </div>
+      <div class="qr" id="qr" hidden aria-labelledby="qr-title">
+        <div class="qr-head">
+          <span class="qr-title" id="qr-title">绑定小爱账号</span>
+          <button class="text-btn" id="qr-close" type="button">收起</button>
+        </div>
+        <div class="qr-frame" id="qr-frame">
+          <img id="qr-img" width="216" height="216" alt="小爱账号绑定二维码">
+        </div>
+        <div class="qr-done" id="qr-done" hidden>
+          <span class="qr-check" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5l4.3 4.3L18.5 7.5"/></svg>
+          </span>
+        </div>
+        <p class="qr-status" id="qr-status" data-state="pending" aria-live="polite">
+          <span class="spinner" id="qr-spin" aria-hidden="true"></span>
+          <span id="qr-status-text">等待扫码</span>
+        </p>
+        <p class="qr-hint" id="qr-hint"></p>
+        <button class="btn btn-ghost" id="qr-again" type="button" hidden>重新获取二维码</button>
+      </div>
     </div>
   </section>
-  <section>
-    <h2>语音桥接</h2>
-    <div id="br-state" class="muted">读取中…</div>
-    <div id="br-last" style="margin-top:8px"></div>
-  </section>
-  <section><h2>目标</h2><div id="players" class="muted">读取中…</div></section>
-  <section>
-    <h2>控制</h2>
-    <div class="bar">
-      <button data-act="resume">继续</button>
-      <button data-act="pause">暂停</button>
-      <button data-act="next">下一首</button>
-      <button data-act="stop">停止</button>
+
+  <section class="group" aria-labelledby="t-bridge">
+    <div class="group-head">
+      <h2 id="t-bridge">语音桥接</h2>
+      <span class="group-note" id="bridge-note">5 秒刷新</span>
     </div>
-    <p class="muted" id="now">未选择</p>
+    <div class="card" id="bridge-card">
+      <div class="row"><span class="row-title">读取中…</span></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>最近语音</h3><span class="count" id="voice-count"></span></div>
+      <ul class="list" id="voice-list"><li class="empty"><span>读取中…</span></li></ul>
+    </div>
   </section>
-  <section>
-    <h2>点歌</h2>
-    <form id="sf" class="bar"><input id="q" placeholder="歌名或歌手"><button class="pri">搜索</button></form>
-    <div id="results"></div>
+
+  <section class="group" aria-labelledby="t-target">
+    <div class="group-head">
+      <h2 id="t-target">目标</h2>
+      <span class="group-note" id="players-note"></span>
+    </div>
+    <div class="card">
+      <div id="players" role="radiogroup" aria-label="播放器与分组"><div class="empty"><span>读取中…</span></div></div>
+    </div>
   </section>
-  <section><h2>队列</h2><div id="queue" class="muted">—</div></section>
+
+  <section class="group" aria-labelledby="t-control">
+    <div class="group-head">
+      <h2 id="t-control">控制</h2>
+      <span class="group-note" id="control-note">未选择</span>
+    </div>
+    <div class="card">
+      <div class="now">
+        <p class="eyebrow" id="now-state">未在播放</p>
+        <p class="now-title" id="now-title">未选择播放器</p>
+        <p class="now-sub" id="now-sub">先在上方「目标」里选一台音箱</p>
+      </div>
+      <div class="controls">
+        <button class="ctrl ctrl-accent" type="button" data-act="resume" aria-label="继续播放">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg>
+          <span>继续</span>
+        </button>
+        <button class="ctrl ctrl-accent" type="button" data-act="pause" aria-label="暂停播放">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5" width="3.6" height="14" rx="1.4" fill="currentColor"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.4" fill="currentColor"/></svg>
+          <span>暂停</span>
+        </button>
+        <button class="ctrl" type="button" data-act="next" aria-label="下一首">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.2v13.6L15.5 12z" fill="currentColor"/><rect x="17" y="5" width="2.2" height="14" rx="1.1" fill="currentColor"/></svg>
+          <span>下一首</span>
+        </button>
+        <button class="ctrl" type="button" data-act="stop" aria-label="停止播放">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.8" y="6.8" width="10.4" height="10.4" rx="2" fill="currentColor"/></svg>
+          <span>停止</span>
+        </button>
+      </div>
+      <div class="vol">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 10v4h3l4 3.5V6.5L8 10H5z"/><path d="M16 9.5a3.5 3.5 0 010 5"/></svg>
+        <input id="vol" type="range" min="0" max="100" step="1" aria-label="音量">
+        <span id="vol-num" class="vol-num">–</span>
+      </div>
+      <p class="control-hint" id="control-hint" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="group" aria-labelledby="t-search">
+    <div class="group-head">
+      <h2 id="t-search">点歌</h2>
+      <span class="group-note">Music Assistant</span>
+    </div>
+    <form class="search" id="search-form" role="search">
+      <label class="sr-only" for="q">歌名或歌手</label>
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.8"/><path d="M15 15l4.2 4.2"/></svg>
+        <input id="q" name="q" type="search" placeholder="歌名或歌手" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <button class="btn btn-fill" type="submit" id="search-btn">搜索</button>
+    </form>
+    <div class="card" id="results-card" hidden>
+      <div class="card-head"><h3>搜索结果</h3><span class="count" id="results-count"></span></div>
+      <ul class="list" id="results"></ul>
+    </div>
+  </section>
+
+  <section class="group" aria-labelledby="t-lyrics">
+    <div class="group-head">
+      <h2 id="t-lyrics">歌词</h2>
+      <button class="text-btn" id="lyrics-toggle" type="button">隐藏</button>
+    </div>
+    <div class="card" id="lyrics-card">
+      <div class="lyrics" id="lyrics"><div class="empty"><span>读取中…</span></div></div>
+    </div>
+  </section>
+
+  <section class="group" aria-labelledby="t-queue">
+    <div class="group-head">
+      <h2 id="t-queue">队列</h2>
+      <span class="group-note" id="queue-note"></span>
+    </div>
+    <div class="card">
+      <ul class="list" id="queue"><li class="empty"><span>读取中…</span></li></ul>
+    </div>
+  </section>
 </main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
-let target=null, players=[];
-const $=s=>document.querySelector(s);
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-async function api(p,body){
-  const r=await fetch(p,{method:body===undefined?'GET':'POST',credentials:'same-origin',
-    headers:body===undefined?{}:{'Content-Type':'application/json'},
-    body:body===undefined?undefined:JSON.stringify(body)});
-  if(r.status===401){location.reload();throw new Error('unauthorized');}
-  return r.json();
-}
-async function loadPlayers(){
-  const r=await api('/api/players'); players=r.players||[];
-  $('#dot').className='dot'+(players.some(p=>p.available)?' on':'');
-  $('#hint').textContent=players.filter(p=>p.available).length+' 台在线';
-  $('#players').innerHTML=players.map(p=>`<div class="row${p.player_id===target?' sel':''}" data-id="${esc(p.player_id)}">
-    <span class="n">${esc(p.name)}</span>
-    <span class="tag">${p.kind==='group'?'组':'单机'}</span>
-    <span class="tag${p.available?' on':''}">${p.available?'在线':'离线'}</span></div>`).join('')||'<span class="muted">没有播放器</span>';
-  $('#players').querySelectorAll('.row').forEach(el=>el.onclick=async()=>{
-    target=el.dataset.id; await loadPlayers(); await loadQueue(); paint();
+(() => {
+  'use strict';
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+  ));
+
+  const state = {
+    players: [],
+    target: null,
+    queue: null,
+    queuePid: null,
+    account: null,
+    bridge: null,
+    results: [],
+    searchQuery: '',
+    qr: null,
+    controlBusy: false,
+    playingIndex: -1,
+  };
+
+  try {
+    const saved = localStorage.getItem('speaker-panel.target');
+    if (saved) state.target = saved;
+  } catch (e) { /* 隐私模式忽略 */ }
+
+  const activeQueue = () => (state.queuePid === state.target ? state.queue : null);
+  const PLAY_STATE = { playing: '播放中', paused: '已暂停', idle: '空闲', off: '关闭', stopped: '已停止' };
+  const CODE_TEXT = {
+    network: '网络连接失败',
+    unauthorized: '登录已过期',
+    player_required: '请先选择播放器',
+    query_required: '请输入歌名或歌手',
+    uri_or_query_required: '缺少播放地址',
+    no_queue: '播放器还没有队列',
+    no_qr: '二维码已失效',
+    no_source: '没有找到可播放的音源',
+    not_found: '接口不存在',
+    unsupported_action: '不支持这个操作',
+    no_id: '二维码获取失败',
+  };
+
+  class ApiError extends Error {
+    constructor(code, status) {
+      super(code || 'error');
+      this.code = code;
+      this.status = status || 0;
+    }
+  }
+
+  async function api(path, body) {
+    let res;
+    try {
+      res = await fetch(path, {
+        method: body === undefined ? 'GET' : 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch (e) {
+      throw new ApiError('network');
+    }
+    if (res.status === 401) {
+      location.reload();
+      throw new ApiError('unauthorized', 401);
+    }
+    let data = null;
+    try { data = await res.json(); } catch (e) { /* 非 JSON 响应 */ }
+    if (!res.ok) {
+      throw new ApiError((data && (data.error || data.detail)) || ('http_' + res.status), res.status);
+    }
+    return data || {};
+  }
+
+  function reason(err) {
+    const code = err && err.code ? String(err.code) : '';
+    if (CODE_TEXT[code]) return CODE_TEXT[code];
+    if (code.indexOf('ma_') === 0) return 'Music Assistant 返回错误';
+    if (code.indexOf('http_') === 0) return '服务暂时不可用';
+    return code || '未知原因';
+  }
+
+  const toastEl = $('#toast');
+  let toastTimer = null;
+  function toast(message, kind) {
+    toastEl.textContent = message;
+    toastEl.className = 'toast show' + (kind ? ' ' + kind : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastEl.className = 'toast' + (kind ? ' ' + kind : '');
+    }, 3200);
+  }
+
+  function fmtTime(seconds) {
+    const n = Number(seconds);
+    if (!isFinite(n) || n < 0) return '';
+    const total = Math.round(n);
+    return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
+  }
+
+  function playStateText(value) {
+    const key = String(value || '').toLowerCase();
+    return PLAY_STATE[key] || (value ? String(value) : '');
+  }
+
+  function emptyLi(text, retry) {
+    return '<li class="empty"><span>' + esc(text) + '</span>' +
+      (retry ? '<button type="button" class="retry" data-retry="' + retry + '">重试</button>' : '') + '</li>';
+  }
+
+  function emptyRow(text, retry) {
+    return '<div class="empty"><span>' + esc(text) + '</span>' +
+      (retry ? '<button type="button" class="retry" data-retry="' + retry + '">重试</button>' : '') + '</div>';
+  }
+
+  function saveTarget() {
+    try {
+      if (state.target) localStorage.setItem('speaker-panel.target', state.target);
+    } catch (e) { /* 忽略 */ }
+  }
+
+  /* ---------- 顶部 ---------- */
+
+  function renderHeader() {
+    const total = state.players.length;
+    const online = state.players.filter(p => p.available).length;
+    $('#online-dot').classList.toggle('on', online > 0);
+    $('#online-text').textContent = total ? online + ' 在线' : '未连接';
+    $('#online').title = total ? online + '/' + total + ' 台播放器在线' : '';
+  }
+
+  /* ---------- 小爱账号 ---------- */
+
+  function renderAccount() {
+    const account = state.account || { linked: false };
+    const linked = account.linked === true;
+    $('#account-text').textContent = linked ? '已绑定' : '未绑定';
+    $('#account-dot').className = 'dot' + (linked ? ' on' : '');
+    $('#account-note').textContent = account.source === 'bridge' ? '来自语音桥接'
+      : account.source === 'panel' ? '面板本地' : '';
+    const userId = account.user_id ? String(account.user_id) : '';
+    $('#account-id-row').hidden = !(linked && userId);
+    $('#account-id').textContent = userId;
+    const devices = Number(account.devices || 0);
+    $('#account-dev-row').hidden = !(linked && devices > 0);
+    $('#account-devices').textContent = devices > 0 ? devices + ' 台' : '';
+    $('#account-hint').textContent = linked
+      ? '已写入语音桥接，换账号可重新扫码。'
+      : '绑定后语音桥接会自动登录，不用再扫第二次。';
+  }
+
+  async function loadAccount(manual = false) {
+    try {
+      const data = await api('/api/xiaomi');
+      state.account = data.account || { linked: false };
+      renderAccount();
+      return true;
+    } catch (err) {
+      $('#account-text').textContent = '读取失败';
+      $('#account-dot').className = 'dot';
+      $('#account-note').textContent = '';
+      $('#account-hint').textContent = '账号状态读取失败，可点右上角刷新重试。';
+      if (manual) toast('账号状态读取失败：' + reason(err), 'error');
+      return false;
+    }
+  }
+
+  /* ---------- 二维码 ---------- */
+
+  const QR_TEXT = {
+    pending: ['等待扫码', '用米家 App 扫一扫'],
+    confirming: ['已扫码', '请在手机上确认登录'],
+    linked: ['绑定成功', '正在刷新桥接登录状态'],
+    expired: ['二维码已过期', '重新获取后再扫一次'],
+    failed: ['绑定失败', ''],
+  };
+
+  function stopQrTimer() {
+    if (state.qr && state.qr.timer) {
+      clearInterval(state.qr.timer);
+      state.qr.timer = null;
+    }
+  }
+
+  function qrHint(text) {
+    const expiresAt = state.qr && state.qr.expiresAt;
+    if (!expiresAt) return text;
+    const left = Math.max(0, expiresAt - Math.floor(Date.now() / 1000));
+    return left > 0 ? text + ' · ' + fmtTime(left) + ' 后失效' : text;
+  }
+
+  function applyQrState(name, detail) {
+    if (!state.qr) return;
+    state.qr.state = name;
+    if (detail) state.qr.error = detail;
+    const conf = QR_TEXT[name] || QR_TEXT.pending;
+    const status = $('#qr-status');
+    status.className = 'qr-status' + (name === 'linked' ? ' is-ok' : name === 'expired' ? ' is-warn' : name === 'failed' ? ' is-error' : '');
+    status.dataset.state = name;
+    $('#qr-spin').hidden = !(name === 'pending' || name === 'confirming');
+    $('#qr-status-text').textContent = conf[0];
+
+    const frame = $('#qr-frame');
+    if (name === 'linked') {
+      frame.hidden = true;
+      frame.classList.remove('is-dim');
+      $('#qr-done').hidden = false;
+      $('#qr-again').hidden = true;
+      $('#qr-hint').textContent = conf[1];
+      stopQrTimer();
+      toast('小爱账号已绑定');
+      loadAccount();
+      loadBridge();
+    } else if (name === 'expired' || name === 'failed') {
+      const hasImage = !!$('#qr-img').getAttribute('src');
+      frame.hidden = name === 'failed' && !hasImage;
+      frame.classList.toggle('is-dim', !frame.hidden);
+      $('#qr-done').hidden = true;
+      $('#qr-again').hidden = false;
+      $('#qr-spin').hidden = true;
+      $('#qr-hint').textContent = name === 'failed'
+        ? '失败原因：' + (state.qr.error || conf[1] || '未知')
+        : conf[1];
+      stopQrTimer();
+    } else {
+      frame.hidden = false;
+      frame.classList.remove('is-dim');
+      $('#qr-done').hidden = true;
+      $('#qr-again').hidden = true;
+      $('#qr-hint').textContent = qrHint(conf[1]);
+    }
+  }
+
+  let qrBusy = false;
+  async function pollQr() {
+    if (!state.qr || !state.qr.id || document.hidden || qrBusy) return;
+    if (state.qr.timer === null) return;
+    qrBusy = true;
+    try {
+      const data = await api('/api/xiaomi/qr?id=' + encodeURIComponent(state.qr.id));
+      if (!state.qr) return;
+      applyQrState(data.state || 'pending', data.error);
+    } catch (e) {
+      /* 下一次轮询再试，避免刷屏 */
+    } finally {
+      qrBusy = false;
+    }
+  }
+
+  function closeQr() {
+    stopQrTimer();
+    state.qr = null;
+    $('#qr').hidden = true;
+    $('#bind').disabled = false;
+  }
+
+  async function startQr() {
+    stopQrTimer();
+    state.qr = { id: null, state: 'pending', expiresAt: 0, timer: null, error: '' };
+    $('#bind').disabled = true;
+    $('#qr').hidden = false;
+    $('#qr-frame').hidden = false;
+    $('#qr-frame').classList.remove('is-dim');
+    $('#qr-done').hidden = true;
+    $('#qr-again').hidden = true;
+    $('#qr-spin').hidden = false;
+    $('#qr-status').className = 'qr-status';
+    $('#qr-status-text').textContent = '正在获取二维码…';
+    $('#qr-hint').textContent = '';
+    $('#qr-img').removeAttribute('src');
+
+    try {
+      const data = await api('/api/xiaomi/qr', {});
+      if (!state.qr) return;
+      if (!data.id) throw new ApiError('no_id', 502);
+      state.qr.id = data.id;
+      state.qr.expiresAt = Number(data.expires_at || 0);
+      $('#qr-img').src = '/api/xiaomi/qr.png?id=' + encodeURIComponent(data.id) + '&t=' + Date.now();
+      const st = await api('/api/xiaomi/qr?id=' + encodeURIComponent(data.id));
+      if (!state.qr) return;
+      applyQrState(st.state || 'pending', st.error);
+      if (state.qr && (state.qr.state === 'pending' || state.qr.state === 'confirming')) {
+        state.qr.timer = setInterval(pollQr, 2000);
+      }
+    } catch (err) {
+      if (!state.qr) return;
+      applyQrState('failed', reason(err));
+    } finally {
+      $('#bind').disabled = false;
+    }
+  }
+
+  /* ---------- 语音桥接 ---------- */
+
+  function renderBridge() {
+    const bridge = state.bridge || {};
+    const card = $('#bridge-card');
+
+    if (!bridge.available) {
+      card.innerHTML = '<div class="row"><span class="row-title">桥接未连接</span>' +
+        '<span class="tag tag-danger">不可用</span></div>' +
+        '<p class="row-note">语音指令暂时不会触发。检查桥接容器与 docker.sock 挂载。</p>';
+      $('#bridge-note').textContent = '';
+      $('#voice-count').textContent = '';
+      $('#voice-list').innerHTML = emptyLi('没有语音记录');
+      return;
+    }
+
+    let bridges = Array.isArray(bridge.bridges) ? bridge.bridges : [];
+    if (!bridges.length) {
+      bridges = [{
+        name: '语音桥接',
+        logged_in: bridge.logged_in,
+        listening: bridge.listening,
+        interval: bridge.interval,
+        available: true,
+      }];
+    }
+
+    card.innerHTML = bridges.map(item => {
+      if (!item || item.available === false) {
+        return '<div class="bridge-row"><div class="bridge-main">' +
+          '<span class="row-title">' + esc(item && item.name || '语音桥接') + '</span>' +
+          '<span class="row-sub">容器状态读取失败</span></div>' +
+          '<div class="tags"><span class="tag tag-danger">不可用</span></div></div>';
+      }
+      const loggedIn = item.logged_in === true;
+      const listening = item.listening === true;
+      const interval = item.interval ? String(item.interval) : '';
+      return '<div class="bridge-row"><div class="bridge-main">' +
+        '<span class="row-title">' + esc(item.name || '语音桥接') + '</span>' +
+        '<span class="row-sub">' + (loggedIn ? '小米账号已登录' : '未登录，语音无法解析') + '</span></div>' +
+        '<div class="tags">' +
+          '<span class="tag ' + (loggedIn ? 'tag-ok' : 'tag-danger') + '">' + (loggedIn ? '已登录' : '未登录') + '</span>' +
+          '<span class="tag ' + (listening ? 'tag-ok' : 'tag-warn') + '">' +
+            (listening ? '监听中' + (interval ? ' · ' + esc(interval) + ' 秒' : '') : '未监听') +
+          '</span>' +
+        '</div></div>';
+    }).join('');
+
+    $('#bridge-note').textContent = bridges.length > 1 ? bridges.length + ' 份桥接' : '5 秒刷新';
+
+    const recent = Array.isArray(bridge.recent) ? bridge.recent.slice(0, 5) : [];
+    $('#voice-count').textContent = recent.length ? recent.length + ' 条' : '';
+    $('#voice-list').innerHTML = recent.length
+      ? recent.map(item => '<li class="voice"><span class="voice-bar" aria-hidden="true"></span>' +
+          '<span class="voice-text">' + esc(item && item.q || '') + '</span></li>').join('')
+      : emptyLi('最近没有语音指令');
+  }
+
+  let bridgeBusy = false;
+  async function loadBridge(manual = false) {
+    if (bridgeBusy) return false;
+    bridgeBusy = true;
+    try {
+      const data = await api('/api/bridge');
+      state.bridge = data;
+      renderBridge();
+      return true;
+    } catch (err) {
+      if (!state.bridge) {
+        $('#bridge-card').innerHTML = emptyRow('桥接状态读取失败', 'bridge');
+        $('#voice-list').innerHTML = emptyLi('语音记录读取失败');
+        $('#bridge-note').textContent = '';
+        $('#voice-count').textContent = '';
+      }
+      if (manual) toast('桥接状态读取失败：' + reason(err), 'error');
+      return false;
+    } finally {
+      bridgeBusy = false;
+    }
+  }
+
+  /* ---------- 目标 ---------- */
+
+  function renderPlayers() {
+    const box = $('#players');
+    if (!state.players.length) {
+      box.innerHTML = emptyRow('没有找到播放器', 'players');
+      $('#players-note').textContent = '';
+      return;
+    }
+    box.innerHTML = state.players.map(player => {
+      const selected = player.player_id === state.target;
+      const secondary = !player.available ? '离线' : (playStateText(player.state) || '在线');
+      return '<button type="button" class="player" data-player="' + esc(player.player_id) + '" role="radio" ' +
+        'aria-checked="' + (selected ? 'true' : 'false') + '">' +
+        '<span class="dot' + (player.available ? ' on' : '') + '" aria-hidden="true"></span>' +
+        '<span class="player-main"><span class="row-title">' + esc(player.name || player.player_id) + '</span>' +
+        '<span class="row-sub">' + esc(secondary) + '</span></span>' +
+        '<span class="tag">' + (player.kind === 'group' ? '组' : '单机') + '</span>' +
+        '<svg class="check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.4 4.4L19 7.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '<span class="sr-only">' + (player.available ? '在线' : '离线') + (selected ? '，已选中' : '') + '</span>' +
+        '</button>';
+    }).join('');
+    $('#players-note').textContent = state.players.filter(p => p.available).length + '/' + state.players.length + ' 在线';
+  }
+
+  let playersBusy = false;
+  async function loadPlayers({ manual = false } = {}) {
+    if (playersBusy) return false;
+    playersBusy = true;
+    const before = state.target;
+    try {
+      const data = await api('/api/players');
+      state.players = Array.isArray(data.players) ? data.players : [];
+      const valid = state.players.some(p => p.player_id === state.target);
+      if (!valid) {
+        const first = state.players.find(p => p.available) || state.players[0];
+        state.target = first ? first.player_id : null;
+        saveTarget();
+      }
+      if (state.target !== before || !state.target) {
+        state.queue = null;
+        state.queuePid = null;
+      }
+      renderHeader();
+      renderPlayers();
+      renderNow();
+      updateControls();
+      renderControlNote();
+      if (!state.target) {
+        renderQueue();
+      } else if (state.queuePid !== state.target) {
+        loadQueue();
+      }
+      return true;
+    } catch (err) {
+      renderHeader();
+      if (!state.players.length) {
+        $('#players').innerHTML = emptyRow('播放器读取失败', 'players');
+        $('#players-note').textContent = '';
+      }
+      if (manual) toast('播放器读取失败：' + reason(err), 'error');
+      return false;
+    } finally {
+      playersBusy = false;
+    }
+  }
+
+  /* ---------- 控制 ---------- */
+
+  function renderNow() {
+    const player = state.players.find(p => p.player_id === state.target);
+    const queue = activeQueue();
+    const item = queue && Array.isArray(queue.items)
+      ? queue.items.find(it => it.item_id && it.item_id === queue.current_item_id)
+      : null;
+    const queueState = queue ? playStateText(queue.state) : '';
+    const playerState = player ? playStateText(player.state) : '';
+    const stateText = (!queue || !queueState) ? playerState : queueState;
+
+    $('#now-state').textContent = player
+      ? (stateText || '已连接') + ' · ' + player.name
+      : '未选择播放器';
+
+    if (!player) {
+      $('#now-title').textContent = '未选择播放器';
+      $('#now-sub').textContent = '先在上方「目标」里选一台音箱';
+      return;
+    }
+    if (item) {
+      $('#now-title').textContent = item.name || '未知曲目';
+      const bits = [];
+      if (item.artist) bits.push(item.artist);
+      const elapsed = fmtTime(queue.elapsed);
+      const duration = fmtTime(item.duration);
+      if (elapsed && duration) bits.push(elapsed + ' / ' + duration);
+      else if (duration) bits.push(duration);
+      $('#now-sub').textContent = bits.join(' · ') || '正在播放';
+    } else {
+      $('#now-title').textContent = '暂无播放内容';
+      $('#now-sub').textContent = '在下方点歌，或让小爱播放';
+    }
+  }
+
+  function renderControlNote() {
+    const player = state.players.find(p => p.player_id === state.target);
+    $('#control-note').textContent = player ? player.name : '未选择';
+  }
+
+  function updateControls() {
+    const disabled = !state.target || state.controlBusy;
+    $$('[data-act]').forEach(btn => { btn.disabled = disabled; });
+  }
+
+  let hintTimer = null;
+  function setHint(text, isError, autoClear) {
+    const el = $('#control-hint');
+    el.textContent = text;
+    el.classList.toggle('is-error', !!isError);
+    clearTimeout(hintTimer);
+    if (autoClear) {
+      hintTimer = setTimeout(() => {
+        el.textContent = '';
+        el.classList.remove('is-error');
+      }, autoClear);
+    }
+  }
+
+  const ACT_TEXT = { resume: '已继续播放', pause: '已暂停', next: '已切到下一首', stop: '已停止' };
+
+  async function runAction(action) {
+    if (!state.target) {
+      toast('请先选择一个播放器', 'error');
+      return;
+    }
+    if (state.controlBusy) return;
+    state.controlBusy = true;
+    updateControls();
+    setHint('正在发送…');
+    try {
+      const res = await api('/api/control', { player_id: state.target, action });
+      if (res.outcome === 'success') {
+        const text = ACT_TEXT[action] || '已完成';
+        setHint(text, false, 2600);
+        toast(text);
+        setTimeout(() => { loadQueue(); loadPlayers(); }, 500);
+      } else {
+        const text = '操作失败：' + reason({ code: res.detail || res.error });
+        setHint(text, true, 6000);
+        toast(text, 'error');
+      }
+    } catch (err) {
+      const text = '操作失败：' + reason(err);
+      setHint(text, true, 6000);
+      toast(text, 'error');
+    } finally {
+      state.controlBusy = false;
+      updateControls();
+    }
+  }
+
+  /* ---------- 队列 ---------- */
+
+  let queueBusy = false;
+  let queueSeq = 0;
+
+  function renderQueue() {
+    const queue = activeQueue();
+    const note = $('#queue-note');
+    if (!state.target) {
+      $('#queue').innerHTML = emptyLi('先选择一个播放器');
+      note.textContent = '';
+      return;
+    }
+    if (!queue) {
+      $('#queue').innerHTML = emptyLi('读取中…');
+      note.textContent = '';
+      return;
+    }
+    const items = Array.isArray(queue.items) ? queue.items : [];
+    note.textContent = items.length ? items.length + ' 首' : '';
+    if (!items.length) {
+      $('#queue').innerHTML = emptyLi('队列是空的');
+      return;
+    }
+    $('#queue').innerHTML = items.map((item, index) => {
+      const current = item.item_id && item.item_id === queue.current_item_id;
+      const sub = [item.artist, fmtTime(item.duration)].filter(Boolean).join(' · ');
+      return '<li class="track' + (current ? ' is-current' : '') + '"' + (current ? ' aria-current="true"' : '') + '>' +
+        '<span class="track-idx">' + (index + 1) + '</span>' +
+        '<span class="track-main"><span class="track-name">' + esc(item.name || '未知曲目') + '</span>' +
+        (sub ? '<span class="track-sub">' + esc(sub) + '</span>' : '') + '</span>' +
+        (current ? '<span class="tag tag-accent">当前</span>' : '') +
+        '</li>';
+    }).join('');
+  }
+
+  async function loadQueue(manual = false) {
+    const pid = state.target;
+    if (!pid) {
+      state.queue = null;
+      state.queuePid = null;
+      renderQueue();
+      renderNow();
+      return false;
+    }
+    if (queueBusy) return false;
+    queueBusy = true;
+    const seq = ++queueSeq;
+    try {
+      const data = await api('/api/queue?player_id=' + encodeURIComponent(pid));
+      if (seq !== queueSeq || state.target !== pid) return false;
+      state.queue = data;
+      state.queuePid = pid;
+      renderQueue();
+      renderNow();
+      return true;
+    } catch (err) {
+      if (state.target === pid) {
+        if (!activeQueue()) {
+          $('#queue').innerHTML = emptyLi('队列读取失败', 'queue');
+          $('#queue-note').textContent = '';
+        } else {
+          $('#queue-note').textContent = '更新失败';
+        }
+      }
+      if (manual) toast('队列读取失败：' + reason(err), 'error');
+      return false;
+    } finally {
+      queueBusy = false;
+      if (state.target && state.target !== pid) loadQueue();
+    }
+  }
+
+  /* ---------- 点歌 ---------- */
+
+  let searchSeq = 0;
+
+  function renderResults() {
+    const list = state.results;
+    const locked = state.playingIndex !== -1;
+    $('#results-count').textContent = list.length ? list.length + ' 首' : '';
+    if (!list.length) {
+      $('#results').innerHTML = emptyLi('没有搜到结果');
+      return;
+    }
+    $('#results').innerHTML = list.map((item, index) => {
+      const pending = state.playingIndex === index;
+      const sub = [item.artist, fmtTime(item.duration)].filter(Boolean).join(' · ');
+      return '<li><button type="button" class="track track-btn' + (pending ? ' is-pending' : '') +
+        '" data-result="' + index + '"' + (locked ? ' disabled' : '') + '>' +
+        '<span class="track-idx">' + (index + 1) + '</span>' +
+        '<span class="track-main"><span class="track-name">' + esc(item.name || '未知曲目') + '</span>' +
+        (sub ? '<span class="track-sub">' + esc(sub) + '</span>' : '') + '</span>' +
+        '<span class="track-play" aria-hidden="true">' +
+          (pending
+            ? '<span class="spinner"></span>'
+            : '<svg viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg>') +
+        '</span><span class="sr-only">' + (pending ? '正在播放' : '播放') + '</span>' +
+        '</button></li>';
+    }).join('');
+  }
+
+  async function runSearch(query) {
+    const seq = ++searchSeq;
+    state.searchQuery = query;
+    state.playingIndex = -1;
+    $('#results-card').hidden = false;
+    $('#results').innerHTML = emptyLi('搜索中…');
+    $('#results-count').textContent = '';
+    $('#search-btn').disabled = true;
+    try {
+      const data = await api('/api/search', { query });
+      if (seq !== searchSeq) return;
+      state.results = Array.isArray(data.results) ? data.results : [];
+      renderResults();
+    } catch (err) {
+      if (seq !== searchSeq) return;
+      state.results = [];
+      $('#results').innerHTML = emptyLi('搜索失败：' + reason(err), 'search');
+      $('#results-count').textContent = '';
+      toast('搜索失败：' + reason(err), 'error');
+    } finally {
+      if (seq === searchSeq) $('#search-btn').disabled = false;
+    }
+  }
+
+  async function playResult(index) {
+    const item = state.results[index];
+    if (!item || state.playingIndex !== -1) return;
+    if (!state.target) {
+      toast('请先选择一个播放器', 'error');
+      return;
+    }
+    const query = state.searchQuery || $('#q').value.trim();
+    if (!item.uri && !query) {
+      toast('缺少播放地址', 'error');
+      return;
+    }
+    state.playingIndex = index;
+    renderResults();
+    toast('正在切换音源…');
+    try {
+      const res = await api('/api/control', {
+        player_id: state.target,
+        action: 'play',
+        uri: item.uri || '',
+        query,
+      });
+      state.playingIndex = -1;
+      renderResults();
+      if (res.outcome === 'success') {
+        toast('开始播放「' + (item.name || '未知曲目') + '」');
+        setTimeout(() => { loadQueue(); loadPlayers(); }, 600);
+      } else {
+        toast('播放失败：' + reason({ code: res.detail || res.error }), 'error');
+      }
+    } catch (err) {
+      state.playingIndex = -1;
+      renderResults();
+      toast('播放失败：' + reason(err), 'error');
+    }
+  }
+
+  /* ---------- 刷新与轮询 ---------- */
+
+  async function refreshAll(manual) {
+    const btn = $('#refresh');
+    if (manual) btn.classList.add('spin');
+    try {
+      await Promise.allSettled([
+        loadPlayers({ manual }),
+        loadAccount(manual),
+        loadBridge(manual),
+        loadQueue(manual),
+      ]);
+    } finally {
+      if (manual) setTimeout(() => btn.classList.remove('spin'), 450);
+    }
+  }
+
+  /* ---------- 事件 ---------- */
+
+  $('#refresh').addEventListener('click', () => refreshAll(true));
+
+  $('#players').addEventListener('click', event => {
+    const btn = event.target.closest('[data-player]');
+    if (!btn) return;
+    const id = btn.dataset.player;
+    if (!id || id === state.target) return;
+    state.target = id;
+    saveTarget();
+    state.queue = null;
+    state.queuePid = null;
+    renderPlayers();
+    renderNow();
+    renderQueue();
+    renderControlNote();
+    updateControls();
+    loadQueue();
   });
-  if(!target){const first=players.find(p=>p.available); if(first){target=first.player_id; await loadPlayers(); await loadQueue(); paint();}}
-}
-function paint(){
-  const p=players.find(x=>x.player_id===target);
-  $('#now').textContent=p?(p.name+' · '+(p.state||'未知')):'未选择';
-}
-async function loadQueue(){
-  if(!target) return;
-  const q=await api('/api/queue?player_id='+encodeURIComponent(target));
-  const items=q.items||[];
-  $('#queue').innerHTML=items.length?items.map(it=>{
-    const cur=it.item_id&&it.item_id===q.current_item_id?' cur':'';
-    return `<div class="q${cur}"><span class="n">${esc(it.name)}</span><span class="muted">${esc(it.artist||'')}</span></div>`;
-  }).join(''):'<span class="muted">队列是空的</span>';
-}
-async function act(a,extra){
-  if(!target) return alert('先选一台音箱');
-  const r=await api('/api/control',Object.assign({player_id:target,action:a},extra||{}));
-  if(r.outcome!=='success') alert('操作失败：'+(r.error||r.detail||r.outcome));
-  setTimeout(()=>{loadQueue();loadPlayers();paint();},800);
-}
-document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>act(b.dataset.act));
-$('#sf').onsubmit=async e=>{
-  e.preventDefault();
-  const q=$('#q').value.trim(); if(!q) return;
-  $('#results').innerHTML='<span class="muted">搜索中…</span>';
-  const r=await api('/api/search',{query:q});
-  const list=r.results||[];
-  $('#results').innerHTML=list.length?list.map((s,i)=>
-    `<div class="row" data-i="${i}"><span class="n">${esc(s.name)}</span><span class="muted">${esc(s.artist||'')}</span></div>`).join('')
-    :'<span class="muted">没搜到</span>';
-  $('#results').querySelectorAll('.row').forEach(el=>el.onclick=()=>act('play',{uri:list[+el.dataset.i].uri}));
-};
 
-async function brLoad(){
-  try{
-    const b=await api('/api/bridge');
-    if(!b.available){$('#br-state').textContent='桥接容器未连接';return;}
-    const bits=[];
-    bits.push(b.logged_in?'账号已登录':'账号未登录');
-    bits.push(b.listening?('监听中 '+ (b.interval?b.interval+' 秒':'') ):'监听未启动');
-    $('#br-state').textContent=bits.join(' · ');
-    $('#br-state').style.color = (b.logged_in&&b.listening)?'#5cc98f':'#ff8d78';
-    const rows=(b.recent||[]).slice(0,5).map(x=>`<div class="q"><span class="n">${esc(x.q)}</span></div>`).join('');
-    $('#br-last').innerHTML=rows||'<span class="muted">最近没有语音记录</span>';
-  }catch{$('#br-state').textContent='读取失败';}
-}
+  $$('[data-act]').forEach(btn => {
+    btn.addEventListener('click', () => runAction(btn.dataset.act));
+  });
 
-let qrTimer=null;
-async function xmLoad(){
-  try{
-    const a=await api('/api/xiaomi');
-    const linked=a.account&&a.account.linked;
-    $('#xm-state').textContent=linked?'已绑定小爱账号':'未绑定小爱账号';
-  }catch{$('#xm-state').textContent='读取失败';}
-}
-$('#xm-bind').onclick=async()=>{
-  const st=await api('/api/xiaomi/qr',{});
-  if(!st||!st.id){alert('开始扫码失败：'+((st&&st.error)||'未知'));return;}
-  $('#xm-qr').hidden=false;
-  $('#xm-img').src='/api/xiaomi/qr.png?id='+encodeURIComponent(st.id)+'&v='+Date.now();
-  $('#xm-msg').textContent='用米家 App 扫码';
-  if(qrTimer) clearInterval(qrTimer);
-  qrTimer=setInterval(async()=>{
+  $('#search-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const input = $('#q');
+    const query = input.value.trim();
+    if (!query) {
+      toast('请输入歌名或歌手', 'error');
+      input.focus();
+      return;
+    }
+    runSearch(query);
+  });
+
+  $('#results').addEventListener('click', event => {
+    const btn = event.target.closest('[data-result]');
+    if (btn) playResult(Number(btn.dataset.result));
+  });
+
+  document.addEventListener('click', event => {
+    const btn = event.target.closest('[data-retry]');
+    if (!btn) return;
+    const kind = btn.dataset.retry;
+    if (kind === 'players') loadPlayers({ manual: true });
+    else if (kind === 'bridge') loadBridge(true);
+    else if (kind === 'queue') loadQueue(true);
+    else if (kind === 'search') {
+      const query = state.searchQuery || $('#q').value.trim();
+      if (query) runSearch(query);
+    }
+  });
+
+  $('#bind').addEventListener('click', startQr);
+  $('#qr-close').addEventListener('click', closeQr);
+  $('#qr-again').addEventListener('click', startQr);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && state.qr) closeQr();
+  });
+
+  const topbar = $('#topbar');
+  const onScroll = () => topbar.classList.toggle('scrolled', window.scrollY > 4);
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  setInterval(() => { if (!document.hidden) loadQueue(); }, 6000);
+  setInterval(() => { if (!document.hidden) loadBridge(); }, 5000);
+  setInterval(() => { if (!document.hidden) loadPlayers(); }, 30000);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    loadPlayers();
+    loadAccount();
+    loadBridge();
+    loadQueue();
+    if (state.qr && state.qr.id) pollQr();
+  });
+
+  /* ---------- 启动 ---------- */
+
+  updateControls();
+  loadPlayers();
+  loadAccount();
+  loadBridge();
+})();
+
+  // ---- 歌词 ----
+  let lyricLines = [], lyricTimer = null, lyricOn = true, lyricTrack = null;
+  function parseLrc(text){
+    if(!text) return [];
+    const out=[];
+    text.split(/\r?\n/).forEach(line=>{
+      const m=[...line.matchAll(/\[(\d{1,2}):(\d{2}(?:\.\d{1,3})?)\]/g)];
+      const txt=line.replace(/\[[^\]]*\]/g,'').trim();
+      if(!m.length||!txt) return;
+      m.forEach(x=>out.push({t:(+x[1])*60+parseFloat(x[2]),text:txt}));
+    });
+    return out.sort((a,b)=>a.t-b.t);
+  }
+  function renderLyrics(elapsed){
+    const box=$('#lyrics'); if(!box) return;
+    if(!lyricLines.length){box.innerHTML='<div class="empty"><span>这首没有歌词</span></div>';return;}
+    let idx=-1; for(let i=0;i<lyricLines.length;i++){ if(lyricLines[i].t<=elapsed+0.2) idx=i; else break; }
+    box.innerHTML=lyricLines.map((l,i)=>`<div class="line${i===idx?' on':''}">${esc(l.text)}</div>`).join('');
+    const on=box.querySelector('.line.on'); if(on) on.scrollIntoView({block:'center'});
+  }
+  let lastLyricKey = '';
+  async function maybeReloadLyrics(){
+    if(!lyricOn || !state.target) return;
+    const q = activeQueue && activeQueue();
+    const cur = q && q.items && q.items.find(i => i.item_id === q.current_item_id);
+    const key = cur ? (cur.name || '') : '';
+    if(key && key !== lastLyricKey){ lastLyricKey = key; lyricLines = []; await loadLyrics(); startLyricTimer(); }
+  }
+  function startLyricTimer(){
+    if(lyricTimer) return;
+    lyricTimer = setInterval(()=>{ if(!lyricOn) return; renderLyrics((activeQueue()&&activeQueue().elapsed)||0); },1000);
+  }
+  async function loadLyrics(){
+    if(!state.target) return;
     try{
-      const s2=await api('/api/xiaomi/qr');
-      if(s2.state==='linked'){clearInterval(qrTimer);qrTimer=null;$('#xm-qr').hidden=true;$('#xm-msg').textContent='已绑定';xmLoad(); brLoad(); setInterval(brLoad, 5000);}
-      else if(s2.state==='expired'){clearInterval(qrTimer);qrTimer=null;$('#xm-msg').textContent='二维码过期，再点一次';}
-      else if(s2.state==='confirming'){$('#xm-msg').textContent='已扫码，手机上确认一下';}
-      else if(s2.state==='failed'){clearInterval(qrTimer);qrTimer=null;$('#xm-msg').textContent='登录失败：'+(s2.error||'');}
-    }catch{}
-  },2000);
-};
-xmLoad();
+      const r=await api('/api/lyrics?player_id='+encodeURIComponent(state.target));
+      lyricTrack=r.track; lyricLines=parseLrc(r.lrc||r.plain||'');
+      renderLyrics((activeQueue()&&activeQueue().elapsed)||0);
+    }catch(e){ $('#lyrics').innerHTML='<div class="empty"><span>歌词读取失败</span></div>'; }
+  }
+  startLyricTimer();
+  setInterval(()=>{ maybeReloadLyrics(); }, 3000);
+  const lt=$('#lyrics-toggle');
+  if(lt) lt.onclick=()=>{
+    lyricOn=!lyricOn;
+    $('#lyrics-card').hidden=!lyricOn;
+    lt.textContent=lyricOn?'隐藏':'显示';
+    if(lyricOn){ loadLyrics(); if(lyricTimer) clearInterval(lyricTimer); lyricTimer=setInterval(()=>{ if(!lyricOn) return; renderLyrics((activeQueue()&&activeQueue().elapsed)||0); },1000); }
+    else if(lyricTimer){ clearInterval(lyricTimer); lyricTimer=null; }
+  };
+  // ---- 音量 ----
+  const vol=$('#vol');
+  if(vol){
+    vol.addEventListener('change',async()=>{
+      const v=+vol.value; $('#vol-num').textContent=v;
+      if(!state.target) return;
+      try{ await api('/api/control',{player_id:state.target,action:'volume',volume:v}); }catch(e){}
+    });
+    vol.addEventListener('input',()=>{ $('#vol-num').textContent=vol.value; });
+  }
 
-loadPlayers(); setInterval(()=>{if(target){loadQueue();paint();}},6000);
 </script>
+</body>
 </html>
